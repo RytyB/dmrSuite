@@ -82,6 +82,11 @@ class brukerHeader:
         return
 
     def pprint(self, alpha=True):
+        '''
+        pprint(alpha=True):
+        prints tabulated attributes to console, returns None
+            - if alpha=True, attributes are alphabetized before printing
+        '''
         as_dict = self.__dict__
         keys = list(as_dict.keys())
 

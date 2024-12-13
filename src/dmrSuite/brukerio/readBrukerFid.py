@@ -37,15 +37,19 @@ def readBrukerFid(path_to_scan:str, write_taxis=False, lb=None, phase_correct=Fa
         bruker_fid = np.fromfile(f, dtype=np.int32)
         bruker_fid = bruker_fid[::2] + 1j * bruker_fid[1::2]
 
-    if (lb is not None) or write_taxis or phase_correct:
-        try:
-            method = brukerHeader(os.path.join(path_to_scan, 'method'))
-        except:
-            print('\nNo method header found in the scan directory. Why are you like this?\n')
-        taxis = np.arange(0, method.PVM_DigDur, 2*method.PVM_SpecDwellTime/1000)
+    try:
+        method = brukerHeader(os.path.join(path_to_scan, 'method'))
+    except:
+        print('\nNo method header found in the scan directory. Why are you like this?\n')
+    taxis = np.arange(0, method.PVM_DigDur, 2*method.PVM_SpecDwellTime/1000)
 
     fid_size = int(method.PVM_SpecMatrix[0])
     bruker_fid = np.reshape(bruker_fid, (method.PVM_NRepetitions, fid_size))
+
+    ## Need to introduce zero-padding
+    n = method.PVM_DigShift+1
+    for f,fid in enumerate(bruker_fid):
+        bruker_fid[f,:] = np.concatenate( (fid[n:], np.zeros((n,))) ) 
 
     if lb is not None:
         for i,fid in enumerate(bruker_fid):

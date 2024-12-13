@@ -1,0 +1,4 @@
+
+
+def fwhm(spectrum):
+    return
