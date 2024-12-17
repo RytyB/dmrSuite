@@ -17,9 +17,6 @@ class fidFit:
     
     def __init__(self, taxis, data, n_peaks=1, n_fits=1, n_proc=1, guess=None, LB=None, UB=None, verbose=0):
 
-        # Initialize the independent variable as a vector depending on number of peaks desired
-
-        
         # Initialize dictionary object to hold fitting parameters for readability
         fitDict = {}
         fitDict['func'] = reduceInputs(self.fidFunc, taxis)
@@ -89,8 +86,48 @@ class fidFit:
     
 
 class specFit:
-    def __init__(self):
-        print('\nThis doesnt exist yet dummy\n')
+    ''' December 17, 2024
+
+    Attributes
+    ----------
+
+    Methods
+    -------
+    '''
+    def __init__(self, taxis, data, n_peaks=1, n_fits=1, n_proc=1, peak_profile='gauss', guess=None, LB=None, UB=None, verbose=0):
+        
+        # Initialize dictionary object to hold fitting parameters
+        fitDict = {}
+        fitDict['data'] = data
+        fitDict['verbose'] = verbose
+
+        if peak_profile == 'gauss':
+            fitDict['func'] = reduceInputs(self.gauss_wrapper, taxis)
+        elif peak_profile == 'lorentz':
+            fitDict['func'] = reduceInputs(self.lorentz_wrapper, taxis)
+        elif peak_profile == 'voigt':
+            fitDict['func'] = reduceInputs(self.voigt_wrapper, taxis)
+        else:
+            raise Exception(f'\npeak_profile must be either \"gauss\", \"lorentz\", or \"voigt\". \"{peak_profile}\" was given.\n')
+
+        
+
+        return
+    
+    def voigt_wrapper(self):
+        print('\nVoigt doesnt exist yet dummy\n')
+        return
+    
+    def gauss_wrapper(self):
+        print('\nGaussian doesnt exist yet dummy\n')
+        return
+    
+    def lorentz_wrapper(self):
+        print('\nLorentzian doesnt exist yet dummy\n')
+        return 
+    
+    def printPopt(self, col_width=20):
+        print('\nPretty print not implemented yet dummy\n')
         return
 
 

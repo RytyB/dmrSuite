@@ -10,7 +10,7 @@ def readBrukerFid(path_to_scan:str, write_taxis=False, lb=None, phase_correct=Fa
 
     Inputs:
         - path_to_scan  -- string with path to scan directory
-        - taxis         -- whether or not to also output time axis in ms as ndarray
+        - write_taxis         -- whether or not to also output time axis in ms as ndarray
         - lb            -- line broadening to be applied in Hz
         - phase_correct -- whether to phase correct to tallest spectral peak
     Outputs:
@@ -46,8 +46,8 @@ def readBrukerFid(path_to_scan:str, write_taxis=False, lb=None, phase_correct=Fa
     fid_size = int(method.PVM_SpecMatrix[0])
     bruker_fid = np.reshape(bruker_fid, (method.PVM_NRepetitions, fid_size))
 
-    ## Need to introduce zero-padding
-    n = method.PVM_DigShift+1
+    ## Zero padding to get rid of the digital filter
+    n = method.PVM_DigShift
     for f,fid in enumerate(bruker_fid):
         bruker_fid[f,:] = np.concatenate( (fid[n:], np.zeros((n,))) ) 
 
