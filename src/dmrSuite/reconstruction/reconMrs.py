@@ -4,19 +4,21 @@ import scipy.fft as fft
 from .. import brukerHeader
 from .. import readBrukerFid
 
-def reconMrs(path_to_scan:str, write_ppm=False, boxCar=None, normalize=True):
+def reconMrs(path_to_scan:str, write_ppm=False, write_all_axes=False, boxCar=None, normalize=True):
     ''' December 17, 2024
     reconMrs(path_to_scan:str, kwarg, write_ppm=False, boxCar=None, normalize=True)
         Quality of life function which takes an MRS experiment and produces the spectrum and optional ppm axis. 
 
     Inputs:
-        - path_to_scan  -- string with path to scan directory
-        - write_ppm     -- whether or not to also output freq offset axis in ppm as ndarray
-        - boxCar        -- bin width of box car average to apply over time series spectra
-        - normalize     -- whether or not to normalize all spectra to the tallest element
+        - path_to_scan    -- string with path to scan directory
+        - write_ppm       -- whether or not to also output freq offset axis in ppm as ndarray
+        - write_all_axes  -- optionally write ppm_axis and taxis
+        - boxCar          -- number of bins for box car average to apply over time series spectra
+        - normalize       -- whether or not to normalize all spectra to the tallest element
     Outputs:
-        - fid           -- ndarray with shape (N_Repetitions, Fid_Size)
-        (OPT) ppm_axis  -- ndarray with shape (Fid_Size,)
+        - fid             -- ndarray with shape (N_Repetitions, Fid_Size)
+        (OPT) ppm_axis    -- ndarray with shape (Fid_Size,)
+        (OPT) taxis       -- ndarray with units of seconds
     '''
 
     if not os.path.isfile(os.path.join(path_to_scan, 'fid')):
@@ -40,17 +42,41 @@ def reconMrs(path_to_scan:str, write_ppm=False, boxCar=None, normalize=True):
     if len(np.shape(fids)) > 1:
         for i,fid in enumerate(fids):
             spec = fft.fft(fid)
-            spec = fft.fftshift(spec)
-            specs[i,:] = np.abs(spec)
+            specs[i,:] = fft.fftshift(spec)
     else:
         specs = fft.fft(fids)
         specs = fft.fftshift(specs)
-        specs = np.abs(specs)
-    
+
+    if boxCar is not None:
+        n_reps = method.PVM_NRepetitions
+        bin_size = n_reps / boxCar
+        assert (n_reps % boxCar == 0), f'{n_reps} reps / {boxCar} bins = {bin_size}'
+        bin_size = int(bin_size)
+        
+        avgd = np.zeros([boxCar, fid_size], dtype=complex)
+        for j in range(boxCar):
+            start = bin_size*j
+            stop = bin_size*(j+1)
+            avgd[j,:] = np.mean( specs[start:stop,:], axis=0 )
+
+        specs = avgd
+        tr = method.PVM_RepetitionTime
+        bin_width = bin_size*tr/1000
+        bin_lefts = np.arange(0, tr*n_reps/1000, bin_width)
+        taxis = bin_lefts + 0.5*bin_width
+
+    specs = np.abs(specs)
     if normalize:
         specs = specs / np.max(specs)
 
-    if write_ppm:
+    if write_all_axes:
+        if boxCar is None:
+            # Calculate taxis for the first time
+            tr = method.PVM_RepetitionTime
+            n_reps = method.PVM_NRepetitions
+            taxis = np.arange(0, tr*n_reps/1000, tr/1000)
+        return specs, ppm_axis, taxis
+    elif write_ppm:
         return specs, ppm_axis
-
-    return specs
+    else:
+        return specs 

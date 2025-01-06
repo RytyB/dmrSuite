@@ -3,16 +3,29 @@ import time
 from scipy.optimize import least_squares
 from multiprocessing import Pool
 
+from scipy.stats import norm
+from scipy.special import voigt_profile
+
 
 class fidFit:
-    ''' December 12, 2024
+    ''' December 17, 2024
 
     Attributes
     ----------
+    popt: An ndarray vector of the fitted parameters
+    taxis: The same as the input freq_axis array
+    n_peaks: The same as the n_peaks input
+    fid: The optimized fid curve
 
-    
     Methods
     -------
+    __init__(taxis, data, n_peaks=1, n_fits=1, n_proc=1, guess=None, LB=None, UB=None, verbose=0)
+        - taxis and data must have same shape, but data may be complex
+        - guess, LB, and UB should have the shape n_peaks*4
+        - verbose=0 prints nothing. verbose=1 prints fitting runtime. verbose=2 prints for each call to least_squares
+
+    fidFunc(parms, taxis)
+    printPopt(col_width=20)
     '''
     
     def __init__(self, taxis, data, n_peaks=1, n_fits=1, n_proc=1, guess=None, LB=None, UB=None, verbose=0):
@@ -39,7 +52,7 @@ class fidFit:
         else:
             fitDict['UB'] = np.Inf * np.ones_like(parms)
           
-        # Parallelization. Each fit algorithm can happen on its own core
+        # Parallelization. Each fit algorithm can happen on its own core.
         if fitDict['verbose'] > 0:
             start_time = time.time()
             print(f'Beginning {n_fits} fits on {n_proc} core(s)...')
@@ -58,12 +71,18 @@ class fidFit:
 
         if fitDict['verbose'] > 0:
             elapsed_time = time.time() - start_time
-            print(f'Fitting success after {elapsed_time/60} min.')
+            print(f'Fitting success after {elapsed_time/60:.2f} min.')
         return
 
     def fidFunc(self, parms, taxis):
-        '''
-        Inputs
+        ''' December 19, 2024
+        fidFunc(parms, taxis)
+            Fid with multiple spectral components
+
+        Inputs:
+        parms: List of length (n_peaks * 4)
+            The order of the vector is (Fid 0 Amp, Fid 0 T2*, Fid 0 Freq, Fid 0 Phase, ... )
+        taxis: ndarray containing the time over which the Fid plays out. Unit agnostic. 
         '''
         assert len(parms) % 4 == 0, f'\nEach spectral peak requires four parameters. Shape of input: {np.shape(parms)}\n'
         n_peaks = len(parms) // 4
@@ -90,44 +109,172 @@ class specFit:
 
     Attributes
     ----------
+    popt: An ndarray vector of the fitted parameters
+    freq_axis: The same as the input freq_axis array
+    n_peaks: The same as the n_peaks input
+    spec: The optimized spectral function
 
     Methods
     -------
+    __init__(freq_axis, data, n_peaks=1, n_fits=1, n_proc=1, peak_profile='gauss', guess=None, LB=None, UB=None, verbose=0)
+        - freq_axis and data must have same shape
+        - peak_profile can be one of the following: 'gauss', 'lorentz', or 'voigt'
+        - guess, LB, and UB should have the proper shapes for the given peak_profile
+        - verbose=0 prints nothing. verbose=1 prints fitting runtime. verbose=2 prints for each call to least_squares
+
+    voigt_wrapper(parms, freq_axis)
+    gauss_wrapper(parms, freq_axis)
+    lorentz_wrapper(parms, freq_axis)
+    printPopt(col_width=20)
     '''
-    def __init__(self, taxis, data, n_peaks=1, n_fits=1, n_proc=1, peak_profile='gauss', guess=None, LB=None, UB=None, verbose=0):
+    def __init__(self, freq_axis, data, n_peaks=1, n_fits=1, n_proc=1, peak_profile='gauss', guess=None, LB=None, UB=None, verbose=0):
         
+        self.freq_axis = freq_axis
+        self.n_peaks = n_peaks
+        self.peak_profile = peak_profile
+
         # Initialize dictionary object to hold fitting parameters
         fitDict = {}
         fitDict['data'] = data
         fitDict['verbose'] = verbose
+        
+        if guess is None:
+            if peak_profile == 'gauss' or peak_profile == 'lorentz':
+                guess = np.ones((n_peaks*3 + 1,))
+            else:
+                raise Exception('\nVoigt lineshape not set up yet!\n')
+        fitDict['guess'] = guess
+        
+        if UB is None:
+            UB = np.ones_like(guess) * np.Inf
+        fitDict['UB'] = UB
+
+        if LB is None:
+            LB = np.zeros_like(guess)
+        fitDict['LB'] = LB
 
         if peak_profile == 'gauss':
-            fitDict['func'] = reduceInputs(self.gauss_wrapper, taxis)
+            fitDict['func'] = reduceInputs(self.gauss_wrapper, freq_axis)
         elif peak_profile == 'lorentz':
-            fitDict['func'] = reduceInputs(self.lorentz_wrapper, taxis)
+            fitDict['func'] = reduceInputs(self.lorentz_wrapper, freq_axis)
         elif peak_profile == 'voigt':
-            fitDict['func'] = reduceInputs(self.voigt_wrapper, taxis)
+            fitDict['func'] = reduceInputs(self.voigt_wrapper, freq_axis)
         else:
             raise Exception(f'\npeak_profile must be either \"gauss\", \"lorentz\", or \"voigt\". \"{peak_profile}\" was given.\n')
 
-        
+        # Parallelization. Each fit algorithm can happen on its own core
+        if fitDict['verbose'] > 0:
+            start_time = time.time()
+            print(f'Beginning {n_fits} fits on {n_proc} core(s)...')
+        with Pool(n_proc) as p:
+            left_to_fit = [fitDict for _ in range(n_fits)]
+            all_fits = p.map(fittingFunction, left_to_fit)
 
+        errors = [popt_n_score[1] for popt_n_score in all_fits]
+        popt_loc = np.argmin(errors)
+        self.popt = all_fits[popt_loc][0]
+        
+        # Now use self.popt to initialize whatever attributes you think would be useful      
+        self.spec = fitDict['func'](self.popt)
+
+        if fitDict['verbose'] > 0:
+            elapsed_time = time.time() - start_time
+            print(f'Fitting success after {elapsed_time/60:.2f} min.')
         return
     
-    def voigt_wrapper(self):
-        print('\nVoigt doesnt exist yet dummy\n')
-        return
+    def voigt_wrapper(self, parms, freq_axis):
+        ''' December 19, 2024
+        voigt_wrapper(parms, freq_axis)
+            The convolution of gaussian and lorentzian line shapes
+
+        Inputs:
+        parms: List of length (n_peaks * 4) + 1
+            The order of the vector is (Peak 0 Max, Peak 0 Center Loc, Peak 0 Gauss STD, Peak 0 Lorentz FWHM, ... , Noise Floor )
+        freq_axis: ndarray containing the frequencies over which the peak should be plotted. Unit agnostic. 
+        '''
+        n_peaks = (len(parms)-1) // 4
+        assert (n_peaks == self.n_peaks), f'\nGaussian function recieved parms with length which didnt make sense. Check your guess. aaaaaaa\n'
+
+        voigt = np.zeros_like(freq_axis)
+        for i in range(n_peaks):
+            j = i*4
+            #                              x,                 sigma,    gamma = 0.5*FWHM
+            this_voigt = voigt_profile(freq_axis-parms[j+1],parms[j+2], 0.5*parms[j+3])
+            this_voigt = parms[j+0]* (this_voigt/np.max(this_voigt))
+            voigt = voigt + this_voigt
+        noise_floor = parms[-1]
+        voigt[ voigt < noise_floor ] = noise_floor
+
+        return voigt
     
-    def gauss_wrapper(self):
-        print('\nGaussian doesnt exist yet dummy\n')
-        return
+    def gauss_wrapper(self, parms, freq_axis):
+        ''' December 19, 2024
+        gauss_wrapper(parms, freq_axis)
+            Gaussian line shape
+
+        Inputs:
+        parms: List of length (n_peaks * 3) + 1
+            The order of the vector is (Peak 0 Max, Peak 0 Center Loc, Peak 0 STD, ... , Noise Floor )
+        freq_axis: ndarray containing the frequencies over which the peak should be plotted. Unit agnostic. 
+        '''
+        n_peaks = (len(parms)-1) // 3
+        assert (n_peaks == self.n_peaks), f'\nGaussian function recieved parms with length which didnt make sense. Check your guess. aaaaaaa\n'
+
+        gauss = np.zeros_like(freq_axis)
+        for i in range(n_peaks):
+            j = i*3
+            this_gauss = norm.pdf(freq_axis,loc=parms[j+1],scale=parms[j+2])
+            this_gauss = parms[j+0] * (this_gauss/np.max(this_gauss))
+            gauss = gauss + this_gauss
+
+        noise_floor = parms[-1]
+        gauss[ gauss < noise_floor ] = noise_floor
+
+        return gauss
     
-    def lorentz_wrapper(self):
-        print('\nLorentzian doesnt exist yet dummy\n')
-        return 
+    def lorentz_wrapper(self, parms, freq_axis):
+        ''' December 19, 2024
+        lorentz_wrapper(parms, freq_axis)
+            Gaussian line shape
+
+        Inputs:
+        parms: List of length (n_peaks * 3) + 1
+            The order of the vector is (Peak 0 Max, Peak 0 Center Loc, Peak 0 FWHM, ... , Noise Floor )
+        freq_axis: ndarray containing the frequencies over which the peak should be plotted. Unit agnostic. 
+        '''
+        n_peaks = (len(parms)-1) // 3
+        assert (n_peaks == self.n_peaks), f'\nLorentzian function recieved parms with length which didnt make sense. Check your guess. aaaaaaa\n'
+        
+        lorentz = np.zeros_like(freq_axis)
+        for i in range(n_peaks):
+            j = i*3
+            this_lorentz = parms[j+2]/ ( 4*(freq_axis-parms[j+1])**2 + parms[j+2]**2)
+            this_lorentz = this_lorentz / np.max(this_lorentz)
+            lorentz = lorentz + parms[j+0]*this_lorentz
+        
+        noise_floor = parms[-1]
+        lorentz[ lorentz <  noise_floor ] = noise_floor
+
+        return lorentz
     
     def printPopt(self, col_width=20):
-        print('\nPretty print not implemented yet dummy\n')
+        if self.peak_profile == 'gauss' or self.peak_profile == 'lorentz':
+            for i in range(self.n_peaks):
+                j = 3*i
+                print(f'Peak {i} Parameters')
+                print(f'  Amplit_{i:<{col_width}.0f}-----{self.popt[j]:>{col_width}.3f}')
+                print(f'  Center_{i:<{col_width}.0f}-----{self.popt[j+1]:>{col_width}.3f}')
+                print(f'  Width_{i:<{col_width}.0f} -----{self.popt[j+2]:>{col_width}.3f}')
+            print(f'---\n  Noise_{i:<{col_width}.0f} -----{self.popt[-1]:>{col_width}.3f}')
+        else:
+            for i in range(self.n_peaks):
+                j = 4*i
+                print(f'Peak {i} Parameters')
+                print(f'  Amplit_{i:<{col_width}.0f}   -----{self.popt[j]:>{col_width}.3f}')
+                print(f'  Center_{i:<{col_width}.0f}   -----{self.popt[j+1]:>{col_width}.3f}')
+                print(f'  Norm_STD_{i:<{col_width}.0f} -----{self.popt[j+2]:>{col_width}.3f}')
+                print(f'  Lor_FWHM_{i:<{col_width}.0f} -----{self.popt[j+3]:>{col_width}.3f}')
+            print(f'---\n  Noise_{i:<{col_width}.0f}    -----{self.popt[-1]:>{col_width}.3f}')
         return
 
 

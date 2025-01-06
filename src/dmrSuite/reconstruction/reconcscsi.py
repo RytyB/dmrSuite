@@ -1,4 +1,0 @@
-
-
-def reconcscsi():
-    return
