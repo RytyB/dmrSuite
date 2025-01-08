@@ -1,11 +1,19 @@
 import numpy as np
 
 def fwhm(spectrum, xaxis=None, write_all=False):
-    ''' January 6th, 2024
+    ''' January 6, 2024
+    fwhm(spectrum, xaxis=None, write_all=False)
+        Find the FWHM of a single peak by finding points closest to zero-crossings
     
-    WRITE ME!!!
-    assuming a symmetrical peak
-    
+    Inputs:
+        - spectrum         -- ndarray with single, real, symmetrical peak
+        - xaxis            -- xaxis with same shape as spectrum. If given, FHWM is in units of xaxis
+        - write_all        -- whether or not to return leftmost and rightmost crossings
+
+    Outputs:
+        - fwhm             -- Full Width Half Maximum of spectrum
+        (OPT) left_cross   -- Index of spectrum for leftmost zero-crossing
+        (OPT) right_cross  -- Index of spectrum for rightmost zero-crossing  
     '''
 
     spec = spectrum / np.max(spectrum)

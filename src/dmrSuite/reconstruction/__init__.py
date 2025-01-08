@@ -1,6 +1,6 @@
 # Initialization of reconstruction functions
 
 from . reconMrs import reconMrs
-from . reconcscsi import reconcscsi
+from . reconCsi import reconCsi
 
-__all__ = ['reconMrs', 'reconcscsi']
+__all__ = ['reconMrs', 'reconCsi']
