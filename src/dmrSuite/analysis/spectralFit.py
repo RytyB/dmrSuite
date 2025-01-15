@@ -176,6 +176,10 @@ class specFit:
         
         # Now use self.popt to initialize whatever attributes you think would be useful      
         self.spec = fitDict['func'](self.popt)
+        if peak_profile == 'lorentz':
+            self.peaks = self.lorentz_wrapper(self.popt, freq_axis, ind_peaks=True)
+        elif peak_profile == 'gauss':
+            self.peaks = self.gauss_wrapper(self.popt, freq_axis, ind_peaks=True)
 
         if fitDict['verbose'] > 0:
             elapsed_time = time.time() - start_time
@@ -207,7 +211,7 @@ class specFit:
 
         return voigt
     
-    def gauss_wrapper(self, parms, freq_axis):
+    def gauss_wrapper(self, parms, freq_axis, ind_peaks=False):
         ''' December 19, 2024
         gauss_wrapper(parms, freq_axis)
             Gaussian line shape
@@ -220,22 +224,27 @@ class specFit:
         n_peaks = (len(parms)-1) // 3
         assert (n_peaks == self.n_peaks), f'\nGaussian function recieved parms with length which didnt make sense. Check your guess. aaaaaaa\n'
 
-        gauss = np.zeros_like(freq_axis)
+        peaks = np.zeros( (n_peaks, len(freq_axis)) )
         for i in range(n_peaks):
             j = i*3
-            this_gauss = norm.pdf(freq_axis,loc=parms[j+1],scale=parms[j+2])
+            fwhm = parms[j+2]
+            std = fwhm / (2*np.sqrt(2*np.log(2)))
+            this_gauss = norm.pdf(freq_axis,loc=parms[j+1],scale=std)
             this_gauss = parms[j+0] * (this_gauss/np.max(this_gauss))
-            gauss = gauss + this_gauss
-
+            peaks[i,:] = this_gauss
         noise_floor = parms[-1]
-        gauss[ gauss < noise_floor ] = noise_floor
-
-        return gauss
+        
+        if ind_peaks:
+            return peaks
+        else:
+            gauss = np.sum(peaks, axis=0)
+            gauss[ gauss < noise_floor ] = noise_floor
+            return gauss
     
-    def lorentz_wrapper(self, parms, freq_axis):
+    def lorentz_wrapper(self, parms, freq_axis, ind_peaks=False):
         ''' December 19, 2024
         lorentz_wrapper(parms, freq_axis)
-            Gaussian line shape
+            Lorentzian line shape
 
         Inputs:
         parms: List of length (n_peaks * 3) + 1
@@ -245,17 +254,20 @@ class specFit:
         n_peaks = (len(parms)-1) // 3
         assert (n_peaks == self.n_peaks), f'\nLorentzian function recieved parms with length which didnt make sense. Check your guess. aaaaaaa\n'
         
-        lorentz = np.zeros_like(freq_axis)
+        peaks = np.zeros( (n_peaks, len(freq_axis)) )
         for i in range(n_peaks):
             j = i*3
             this_lorentz = parms[j+2]/ ( 4*(freq_axis-parms[j+1])**2 + parms[j+2]**2)
             this_lorentz = this_lorentz / np.max(this_lorentz)
-            lorentz = lorentz + parms[j+0]*this_lorentz
-        
+            peaks[i,:] = parms[j+0]*this_lorentz
         noise_floor = parms[-1]
-        lorentz[ lorentz <  noise_floor ] = noise_floor
-
-        return lorentz
+    
+        if ind_peaks:
+            return peaks
+        else:
+            lorentz = np.sum(peaks, axis=0)
+            lorentz[ lorentz <  noise_floor ] = noise_floor
+            return lorentz
     
     def printPopt(self, col_width=20):
         if self.peak_profile == 'gauss' or self.peak_profile == 'lorentz':
@@ -264,7 +276,7 @@ class specFit:
                 print(f'Peak {i} Parameters')
                 print(f'  Amplit_{i:<{col_width}.0f}-----{self.popt[j]:>{col_width}.3f}')
                 print(f'  Center_{i:<{col_width}.0f}-----{self.popt[j+1]:>{col_width}.3f}')
-                print(f'  Width_{i:<{col_width}.0f} -----{self.popt[j+2]:>{col_width}.3f}')
+                print(f'  FWHM_{i:<{col_width}.0f}  -----{self.popt[j+2]:>{col_width}.3f}')
             print(f'---\n  Noise_{i:<{col_width}.0f} -----{self.popt[-1]:>{col_width}.3f}')
         else:
             for i in range(self.n_peaks):

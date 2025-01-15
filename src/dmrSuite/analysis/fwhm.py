@@ -23,8 +23,8 @@ def fwhm(spectrum, xaxis=None, write_all=False):
     left_spec = spec[0:center_loc]
     right_spec = spec[center_loc:-1]
 
-    left_cross = np.argmin( np.abs(left_spec) ) + 1
-    right_cross = np.argmin( np.abs(right_spec) ) - 1
+    left_cross = np.argmin( np.abs(left_spec) )
+    right_cross = np.argmin( np.abs(right_spec) )
     right_cross = right_cross + center_loc
     fwhm = right_cross - left_cross
 

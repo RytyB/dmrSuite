@@ -1,17 +1,20 @@
 import os
 import numpy as np
-import scipy.fft as fft
+from scipy.io import loadmat
+
 from .. import brukerHeader
 
-def reconCsi(path_to_scan:str, write_all=False, recon=True):
-    ''' January 6, 2024
-    reconCsi()
-
+def reconCsi(path_to_scan:str, write_all=False):
+    ''' January 6, 2025
+    readCsi(path_to_scan:str, write_all=False)
+        Function to parse the gibberish inside of a bruker csCSI data file. 
+    
     Inputs:
-        - path_to_scan
-
+        - path_to_scan    -- string with path to scan directory  
+        - write_all       -- whether or not to also write mask array
     Outputs:
-        - 
+        - raw             -- 3D ndarray containing FIDs in k-space
+        (OPT) mask        -- 2D ndarray containing the compressed sensing mask in k-space
     '''
 
     # Read in from raw data file
@@ -20,6 +23,20 @@ def reconCsi(path_to_scan:str, write_all=False, recon=True):
     else:
         raise FileNotFoundError('\tCouldnt find the raw data file aaaaaaaa')
     
+    recon_loc = os.path.join(path_to_scan, 'recon_macro', 'scantime_recon_data.mat')
+    if os.path.isfile(recon_loc):
+        recon_data = loadmat(recon_loc)
+        kt = recon_data['kt']
+        recon = recon_data['recon_spectra']
+        if write_all:
+            mask = np.zeros_like( kt[:,:,0] )
+            mask[ np.sum(np.abs( kt ), axis=2) > 0 ] = 1 
+            return recon, mask, kt
+        else:
+            return recon
+    else:
+        Warning('No MATLAB reconstruction was found in data directory. Returning raw data.')
+
     with open(file_path, 'rb') as f:
         bruker_fid = np.fromfile(f, dtype=np.int32)
         sig = bruker_fid[::2] + 1j*bruker_fid[1::2]
@@ -40,6 +57,23 @@ def reconCsi(path_to_scan:str, write_all=False, recon=True):
             int((method.MDA_PE2[i]+1)*(npe1/2)),
             int((method.MDA_PE1[i]+1)*(npe1/2))] = 1
 
+    fid_size = int(method.PVM_DigNp)
+    # Handle averages
+    if method.PVM_NAverages > 1:
+        av_list = method.AverageList
+        n_scans = method.AverageListSum
+        fids = np.reshape(sig, (n_scans, fid_size))
+        
+        start = 0
+        new_sig = np.zeros((npe2*npe1*fid_size,), dtype=complex)
+        for i,n_avgs in enumerate(av_list):
+            n_avgs = int(n_avgs)
+            avgd_fid = np.mean( fids[start:start+n_avgs,:], axis=0 )
+            new_sig[i*fid_size:i*fid_size+fid_size] = avgd_fid
+            start += n_avgs
+
+        sig = new_sig
+
     # Spatially encode raw data
     nth_fid = 0
     fid_size = int(method.PVM_DigNp)
@@ -52,5 +86,8 @@ def reconCsi(path_to_scan:str, write_all=False, recon=True):
                 raw[ii,jj,:] = np.concatenate( (fid[dig_shift:], np.zeros((dig_shift,))) )
                 raw[ii,jj,0] = raw[ii,jj,0] / 2
                 nth_fid += 1
+
+    if write_all:
+        return raw, mask
 
     return sig

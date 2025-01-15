@@ -4,7 +4,7 @@ import scipy.fft as fft
 from .. import brukerHeader
 from .. import readBrukerFid
 
-def reconMrs(path_to_scan:str, write_ppm=False, write_all_axes=False, boxCar=None, normalize=True):
+def reconMrs(path_to_scan:str, write_ppm=False, write_all=False, boxCar=None, normalize=True):
     ''' December 17, 2024
     reconMrs(path_to_scan:str, kwarg, write_ppm=False, boxCar=None, normalize=True)
         Quality of life function which takes an MRS experiment and produces the spectrum and optional ppm axis. 
@@ -12,7 +12,7 @@ def reconMrs(path_to_scan:str, write_ppm=False, write_all_axes=False, boxCar=Non
     Inputs:
         - path_to_scan    -- string with path to scan directory
         - write_ppm       -- whether or not to also output freq offset axis in ppm as ndarray
-        - write_all_axes  -- optionally write ppm_axis and taxis
+        - write_all       -- optionally write ppm_axis and taxis
         - boxCar          -- number of bins for box car average to apply over time series spectra
         - normalize       -- whether or not to normalize all spectra to the tallest element
     Outputs:
@@ -69,7 +69,7 @@ def reconMrs(path_to_scan:str, write_ppm=False, write_all_axes=False, boxCar=Non
     if normalize:
         specs = specs / np.max(specs)
 
-    if write_all_axes:
+    if write_all:
         if boxCar is None:
             # Calculate taxis for the first time
             tr = method.PVM_RepetitionTime
