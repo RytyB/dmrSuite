@@ -62,9 +62,16 @@ class brukerHeader:
                         if len(value) == 1:
                             value = value[0]
                     else:
-                        value = np.fromstring(value, sep=' ')
-                        if len(shape) > 1:
-                            value = np.reshape(value, shape)
+                        test_for_strings = value.split(' ')
+                        # If all elements are numeric
+                        if all( [ele.isnumeric() for ele in test_for_strings] ):
+                            value = np.fromstring(value, sep=' ')
+                            if len(shape) > 1:
+                                value = np.reshape(value, shape)
+                        # If there's a mixture of datatypes
+                        else:
+                            value = test_for_strings
+                        
 
             # Process lists with multiple datatypes such as ExcPulse1
             if type(value)==str:

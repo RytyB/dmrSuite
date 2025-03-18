@@ -29,13 +29,13 @@ def reconCsi(path_to_scan:str, write_all=False):
         kt = recon_data['kt']
         recon = recon_data['recon_spectra']
         if write_all:
-            mask = np.zeros_like( kt[:,:,0] )
-            mask[ np.sum(np.abs( kt ), axis=2) > 0 ] = 1 
+            mask = np.zeros_like( kt[0,:,:,0], dtype=int )
+            mask[ np.sum(np.abs( kt[0] ), axis=2) > 0 ] = 1 
             return recon, mask, kt
         else:
             return recon
     else:
-        Warning('No MATLAB reconstruction was found in data directory. Returning raw data.')
+        Warning('No MATLAB reconstruction was found in data directory. Returning raw data.\nThis feature is not well validated.')
 
     with open(file_path, 'rb') as f:
         bruker_fid = np.fromfile(f, dtype=np.int32)
@@ -58,36 +58,39 @@ def reconCsi(path_to_scan:str, write_all=False):
             int((method.MDA_PE1[i]+1)*(npe1/2))] = 1
 
     fid_size = int(method.PVM_DigNp)
+    n_reps = method.PVM_NRepetitions
     # Handle averages
     if method.PVM_NAverages > 1:
         av_list = method.AverageList
         n_scans = method.AverageListSum
-        fids = np.reshape(sig, (n_scans, fid_size))
+        fids = np.reshape(sig, (n_reps, n_scans, fid_size))
         
         start = 0
-        new_sig = np.zeros((npe2*npe1*fid_size,), dtype=complex)
+        new_sig = np.zeros((n_reps, npe2*npe1*fid_size,), dtype=complex)
         for i,n_avgs in enumerate(av_list):
             n_avgs = int(n_avgs)
-            avgd_fid = np.mean( fids[start:start+n_avgs,:], axis=0 )
-            new_sig[i*fid_size:i*fid_size+fid_size] = avgd_fid
+            avgd_fid = np.mean( fids[:,start:start+n_avgs,:], axis=1 )
+            new_sig[:,i*fid_size:i*fid_size+fid_size] = avgd_fid #!!!
             start += n_avgs
 
         sig = new_sig
+    else:
+        sig = np.reshape(sig, (n_reps,len(sig)//n_reps))
 
     # Spatially encode raw data
-    nth_fid = 0
-    fid_size = int(method.PVM_DigNp)
-    raw = np.zeros((cs_ratio*npe2,npe1, fid_size), dtype=complex)
+    raw = np.zeros((n_reps, cs_ratio*npe2,npe1, fid_size), dtype=complex)
     dig_shift = method.PVM_DigShift
-    for ii in range(cs_ratio*npe2):
-        for jj in range(npe1):
-            if mask[ii,jj] == 1:
-                fid = sig[ nth_fid*fid_size : (nth_fid+1)*fid_size ]
-                raw[ii,jj,:] = np.concatenate( (fid[dig_shift:], np.zeros((dig_shift,))) )
-                raw[ii,jj,0] = raw[ii,jj,0] / 2
-                nth_fid += 1
+    for r in range(n_reps):
+        nth_fid = 0
+        for ii in range(cs_ratio*npe2):
+            for jj in range(npe1):
+                if mask[ii,jj] == 1:
+                    fid = sig[r, nth_fid*fid_size : (nth_fid+1)*fid_size ]
+                    raw[r,ii,jj,:] = np.concatenate( (fid[dig_shift:], np.zeros((dig_shift,))) )
+                    raw[r,ii,jj,0] = raw[r,ii,jj,0] / 2
+                    nth_fid += 1
 
     if write_all:
-        return raw, mask
+        return np.squeeze(raw), mask
 
-    return sig
+    return np.squeeze(raw)
