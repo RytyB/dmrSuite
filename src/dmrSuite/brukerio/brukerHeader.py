@@ -2,6 +2,20 @@ import os
 import re
 import numpy as np
 
+
+def is_float(my_val):
+    '''
+    Stupid function that should already exist in python. (I'm angry I have to write this.)
+
+    Checks to see if string can be made float. Returns boolean. 
+    '''
+    try:
+        float(my_val)
+        return True
+    except ValueError:
+        return False 
+
+
 class brukerHeader:
     ''' December 12, 2024
     Creates a brukerHeader object from a string path to Bruker header file.
@@ -64,7 +78,7 @@ class brukerHeader:
                     else:
                         test_for_strings = value.split(' ')
                         # If all elements are numeric
-                        if all( [ele.isnumeric() for ele in test_for_strings] ):
+                        if all( [is_float(ele) for ele in test_for_strings] ):
                             value = np.fromstring(value, sep=' ')
                             if len(shape) > 1:
                                 value = np.reshape(value, shape)

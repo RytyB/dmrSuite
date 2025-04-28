@@ -328,7 +328,19 @@ def findResidual(parms, kwargs):
     data = kwargs['data']
     testFit = func(parms)
     assert np.shape(testFit) == np.shape(data), f'\nData and function output have shapes {np.shape(data)} and {np.shape(testFit)}. That aint gonna work.\n'
-    return np.abs(testFit - data).flatten()
+    return np.abs(testFit-data).flatten()
+    
+    # print(np.shape(raw_resid))
+
+    # # Gaussian filter to deprioritize the tails of the spectra
+    # filter_length = len(raw_resid[0,:])
+    # filter_x = np.arange(-filter_length/2, filter_length/2, 1)
+    # gauss_filter = norm.pdf(filter_x, loc=0, scale=filter_length*0.33)
+    # # gauss_filter = np.concatenate( [gauss_filter, gauss_filter], axis=0 )
+    # resid = raw_resid * gauss_filter
+    
+    # print(np.shape(resid))
+    # return resid.flatten()
 
 
 def reduceInputs(bigFunc, kwargs):
