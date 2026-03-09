@@ -1,0 +1,76 @@
+import os
+import numpy as np
+from .. import brukerHeader
+
+def readCsi(path_to_scan:str, write_all=False):
+    ''' January 6, 2025
+    readCsi(path_to_scan:str, write_all=False)
+        Function to parse the gibberish inside of a bruker csCSI data file. 
+    
+    Inputs:
+        - path_to_scan    -- string with path to scan directory  
+        - write_all       -- whether or not to also write mask array
+    Outputs:
+        - raw             -- 3D ndarray containing FIDs in k-space
+        (OPT) mask        -- 2D ndarray containing the compressed sensing mask in k-space
+    '''
+
+    # Read in from raw data file
+    if os.path.isfile(os.path.join(path_to_scan, 'rawdata.job0')):
+        file_path = os.path.join(path_to_scan, 'rawdata.job0')
+    else:
+        raise FileNotFoundError('\tCouldnt find the raw data file aaaaaaaa')
+    
+    with open(file_path, 'rb') as f:
+        bruker_fid = np.fromfile(f, dtype=np.int32)
+        sig = bruker_fid[::2] + 1j*bruker_fid[1::2]
+
+    try:
+        method = brukerHeader(os.path.join(path_to_scan, 'method'))
+    except:
+        print('\nFound the data file but not the method header. Go figure.\n')
+    
+    # Derive mask from header data
+    npe1 = int(method.MDA_AccelMat[0])
+    npe2 = int(method.MDA_AccelMat[1])
+    cs_ratio = int(method.MDA_CSRatio)
+    assert (npe2*cs_ratio == npe1), 'Somethings wrong with the masks matrix size :('
+    mask = np.zeros( (npe2*cs_ratio,npe1) )
+    for i in range(npe1*npe2):
+        mask[
+            int((method.MDA_PE2[i]+1)*(npe1/2)),
+            int((method.MDA_PE1[i]+1)*(npe1/2))] = 1
+
+    fid_size = int(method.PVM_DigNp)
+    # Handle averages
+    if method.PVM_NAverages > 1:
+        av_list = method.AverageList
+        n_scans = method.AverageListSum
+        fids = np.reshape(sig, (n_scans, fid_size))
+        
+        start = 0
+        new_sig = np.zeros((npe2*npe1*fid_size,), dtype=complex)
+        for i,n_avgs in enumerate(av_list):
+            n_avgs = int(n_avgs)
+            avgd_fid = np.mean( fids[start:start+n_avgs,:], axis=0 )
+            new_sig[i*fid_size:i*fid_size+fid_size] = avgd_fid
+            start += n_avgs
+
+        sig = new_sig
+
+    # Spatially encode raw data
+    nth_fid = 0
+    raw = np.zeros((cs_ratio*npe2,npe1, fid_size), dtype=complex)
+    dig_shift = method.PVM_DigShift
+    for ii in range(cs_ratio*npe2):
+        for jj in range(npe1):
+            if mask[ii,jj] == 1:
+                fid = sig[ nth_fid*fid_size : (nth_fid+1)*fid_size ]
+                raw[ii,jj,:] = np.concatenate( (fid[dig_shift:], np.zeros((dig_shift,))) )
+                raw[ii,jj,0] = raw[ii,jj,0] / 2
+                nth_fid += 1
+
+    if write_all:
+        return raw, mask
+
+    return raw
