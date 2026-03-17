@@ -30,7 +30,15 @@ def readCsi(path_to_scan:str, write_all=False):
     except:
         print('\nFound the data file but not the method header. Go figure.\n')
     
-    # Derive mask from header data
+    # Clean some junk
+    method.MDA_PE1 = np.array(method.MDA_PE1)
+    method.MDA_PE1 = method.MDA_PE1[method.MDA_PE1 != ''].astype(float)
+    method.MDA_PE2 = np.array(method.MDA_PE2)
+    method.MDA_PE2 = method.MDA_PE2[method.MDA_PE2 != ''].astype(float)
+    av_list = np.array(method.AverageList)
+    av_list = av_list[av_list != ''].astype(float)
+
+	# Derive mask from header data
     npe1 = int(method.MDA_AccelMat[0])
     npe2 = int(method.MDA_AccelMat[1])
     cs_ratio = int(method.MDA_CSRatio)
@@ -44,7 +52,6 @@ def readCsi(path_to_scan:str, write_all=False):
     fid_size = int(method.PVM_DigNp)
     # Handle averages
     if method.PVM_NAverages > 1:
-        av_list = method.AverageList
         n_scans = method.AverageListSum
         fids = np.reshape(sig, (n_scans, fid_size))
         
