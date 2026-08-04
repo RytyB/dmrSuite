@@ -1,6 +1,6 @@
 import numpy as np
 
-def fwhm(spectrum, xaxis=None, write_all=False):
+def fwhm(spectrum, xaxis=None, write_all=False, integrate=True):
     ''' January 6, 2024
     fwhm(spectrum, xaxis=None, write_all=False)
         Find the FWHM of a single peak by finding points closest to zero-crossings
@@ -33,5 +33,8 @@ def fwhm(spectrum, xaxis=None, write_all=False):
 
     if write_all:
         return fwhm, left_cross, right_cross
+    elif integrate:
+        integral = np.sum( spec[left_cross:right_cross] )
+        return integral
     else:
         return fwhm

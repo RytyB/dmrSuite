@@ -254,19 +254,20 @@ class specFit:
         n_peaks = (len(parms)-1) // 3
         assert (n_peaks == self.n_peaks), f'\nLorentzian function recieved parms with length which didnt make sense. Check your guess. aaaaaaa\n'
         
-        peaks = np.zeros( (n_peaks, len(freq_axis)) )
+        peaks = np.zeros( (n_peaks, len(freq_axis)), dtype=complex )
         for i in range(n_peaks):
             j = i*3
-            this_lorentz = parms[j+2]/ ( 4*(freq_axis-parms[j+1])**2 + parms[j+2]**2)
+            # this_lorentz = parms[j+2]/ ( 4*(freq_axis-parms[j+1])**2 + parms[j+2]**2)
+            this_lorentz = 1 / (1j*(freq_axis-parms[j+1]) + parms[j+2]) 
             this_lorentz = this_lorentz / np.max(this_lorentz)
             peaks[i,:] = parms[j+0]*this_lorentz
         noise_floor = parms[-1]
     
         if ind_peaks:
-            return peaks
+            return np.abs( peaks )
         else:
-            lorentz = np.sum(peaks, axis=0)
-            lorentz[ lorentz <  noise_floor ] = noise_floor
+            lorentz = np.abs( np.sum(peaks, axis=0) )
+            lorentz[ lorentz < noise_floor ] = noise_floor
             return lorentz
     
     def printPopt(self, col_width=20):
